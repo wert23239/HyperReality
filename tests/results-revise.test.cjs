@@ -26,9 +26,10 @@ function mountResults(options = {}) {
     }).outputText;
     vm.runInNewContext(source, {
       module, exports: module.exports, URLSearchParams,
-      document: { title: 'Hyper Reality' },
+      document: options.document ?? { title: 'Hyper Reality' },
+      URL: options.URL ?? URL, Blob,
       setTimeout() {}, clearTimeout() {},
-      window: { location, setTimeout() {}, addEventListener() {}, removeEventListener() {},
+      window: { location, setTimeout: options.setTimeout ?? (() => {}), addEventListener() {}, removeEventListener() {},
         matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }) },
       navigator: options.navigator ?? {}, DOMException,
       localStorage: {
@@ -324,4 +325,43 @@ test('an old failed native share cannot copy its link after book navigation', as
   await pending;
   assert.equal(copies, 0, 'do not replace the clipboard with a book the reader left');
   assert.ok(results.button('Share results'));
+});
+
+
+test('chapter downloads keep their blob URL alive until the browser can start reading it', () => {
+  for (const failClick of [false, true]) {
+    const events = [];
+    const timers = [];
+    const link = { click() {
+      events.push('click');
+      if (failClick) throw new Error('download blocked');
+    } };
+    const results = mountResults({
+      document: {
+        title: 'Hyper Reality',
+        createElement: () => link,
+        body: {
+          appendChild: () => events.push('append'),
+          removeChild: () => events.push('remove'),
+        },
+      },
+      URL: {
+        createObjectURL(blob) {
+          assert.equal(blob.type, 'text/plain;charset=utf-8');
+          return 'blob:chapter-list';
+        },
+        revokeObjectURL: url => events.push(['revoke', url]),
+      },
+      setTimeout: (callback, delay) => timers.push({ callback, delay }),
+    });
+    if (failClick) assert.throws(() => results.click('Download .txt'), /download blocked/);
+    else results.click('Download .txt');
+    assert.deepEqual(events, ['append', 'click', 'remove']);
+    assert.equal(link.href, 'blob:chapter-list');
+    assert.match(link.download, /^hyper-reality-.*\.txt$/);
+    assert.equal(timers.length, 1);
+    assert.ok(timers[0].delay >= 1000);
+    timers[0].callback();
+    assert.deepEqual(events.at(-1), ['revoke', 'blob:chapter-list']);
+  }
 });

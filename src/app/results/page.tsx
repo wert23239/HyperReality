@@ -333,9 +333,14 @@ function ResultsContent() {
     link.href = url;
     link.download = getDownloadFileName();
     document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    try {
+      link.click();
+    } finally {
+      document.body.removeChild(link);
+      // Downloads may consume the blob asynchronously. Immediate revocation
+      // can invalidate the URL before the browser starts reading the file.
+      window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
+    }
   }
 
   function reviseAnswers(startAt?: number) {
