@@ -354,8 +354,8 @@ test('chapter downloads keep their blob URL alive until the browser can start re
       },
       setTimeout: (callback, delay) => timers.push({ callback, delay }),
     });
-    if (failClick) assert.throws(() => results.click('Download .txt'), /download blocked/);
-    else results.click('Download .txt');
+    assert.doesNotThrow(() => results.click('Download .txt'));
+    assert.equal(results.alerts().length, failClick ? 1 : 0);
     assert.deepEqual(events, ['append', 'click', 'remove']);
     assert.equal(link.href, 'blob:chapter-list');
     assert.match(link.download, /^hyper-reality-.*\.txt$/);
@@ -364,4 +364,32 @@ test('chapter downloads keep their blob URL alive until the browser can start re
     timers[0].callback();
     assert.deepEqual(events.at(-1), ['revoke', 'blob:chapter-list']);
   }
+});
+
+
+test('blocked blob downloads announce recovery options and successful retry clears the error', () => {
+  let blocked = true;
+  const link = { click() {} };
+  const results = mountResults({
+    document: { title: 'Hyper Reality', createElement: () => link,
+      body: { appendChild() {}, removeChild() {} } },
+    URL: {
+      createObjectURL() {
+        if (blocked) throw new Error('blob URLs unavailable');
+        return 'blob:retry';
+      },
+      revokeObjectURL() {},
+    },
+  });
+  results.runEffects();
+  assert.doesNotThrow(() => results.click('Download .txt'));
+  assert.match(results.alerts()[0].props.children, /Copy chapter list or Print/);
+  blocked = false;
+  results.click('Download .txt');
+  assert.equal(results.alerts().length, 0);
+  blocked = true;
+  results.click('Download .txt');
+  results.navigate('/results?code=1B-2B-3C-4-5-6A-7B-8C-9A-10B-11');
+  results.runEffects();
+  assert.equal(results.alerts().length, 0, 'do not carry download errors into another book');
 });

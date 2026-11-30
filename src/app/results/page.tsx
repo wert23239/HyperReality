@@ -43,6 +43,7 @@ function ResultsContent() {
   const [nameStatus, setNameStatus] = useState<"idle" | "saved" | "removed">("idle");
   const [reviseFailed, setReviseFailed] = useState(false);
   const [siteOrigin, setSiteOrigin] = useState("");
+  const [downloadFailed, setDownloadFailed] = useState(false);
   const cleanNameInput = cleanReaderName(nameInput);
   const nameCharactersRemaining = MAX_READER_NAME_LENGTH - cleanNameInput.length;
   const effectiveSearchParams = new URLSearchParams(searchParams.toString());
@@ -101,6 +102,7 @@ function ResultsContent() {
     setCopyLinkStatus("idle");
     setCopyCodeStatus("idle");
     setShareStatus("idle");
+    setDownloadFailed(false);
   }, [feedbackKey]);
 
   const answerRecap = isValid
@@ -327,19 +329,29 @@ function ResultsContent() {
   }
 
   function downloadChapterList() {
-    const blob = new Blob([getChapterListText()], { type: "text/plain;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = getDownloadFileName();
-    document.body.appendChild(link);
+    setDownloadFailed(false);
     try {
-      link.click();
-    } finally {
-      document.body.removeChild(link);
-      // Downloads may consume the blob asynchronously. Immediate revocation
-      // can invalidate the URL before the browser starts reading the file.
-      window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
+      const blob = new Blob([getChapterListText()], { type: "text/plain;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      try {
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = getDownloadFileName();
+        document.body.appendChild(link);
+        try {
+          link.click();
+        } finally {
+          document.body.removeChild(link);
+        }
+      } finally {
+        // Downloads may consume the blob asynchronously. Keep the URL alive
+        // briefly, and clean it up even if creating or clicking the link fails.
+        window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
+      }
+    } catch {
+      // Some browser contexts block blob URLs or downloads. Keep the book
+      // usable and offer the existing export alternatives instead of throwing.
+      setDownloadFailed(true);
     }
   }
 
@@ -505,6 +517,11 @@ function ResultsContent() {
           {copyCodeStatus === "failed" && (
             <p className="no-print font-body text-xs text-red-400" role="alert">
               Book code copy failed — select the code above and copy it manually.
+            </p>
+          )}
+          {downloadFailed && (
+            <p className="no-print font-body text-xs text-red-400" role="alert">
+              Download could not start — try again, or use Copy chapter list or Print / save instead.
             </p>
           )}
           {reviseFailed && (
