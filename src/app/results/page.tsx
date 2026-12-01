@@ -136,11 +136,16 @@ function ResultsContent() {
   }, [isValid, versionNumber, readerNameParam]);
 
   function getDownloadFileName() {
-    const nameSlug = readerName
+    // Keep international names recognizable without allowing path separators
+    // or filename punctuation. Count code points so truncation cannot split a
+    // supplementary-plane letter into an invalid surrogate.
+    const nameSlug = Array.from(readerName
+      .normalize("NFC")
       .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-|-$/g, "")
-      .slice(0, 40);
+      .replace(new RegExp("[^\\p{L}\\p{N}\\p{M}]+", "gu"), "-")
+      .replace(/^-|-$/g, ""))
+      .slice(0, 40).join("")
+      .replace(/-$/g, "");
 
     return `hyper-reality-${nameSlug ? `${nameSlug}-` : ""}${code.toLowerCase()}.txt`;
   }

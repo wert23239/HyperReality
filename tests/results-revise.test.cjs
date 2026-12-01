@@ -393,3 +393,29 @@ test('blocked blob downloads announce recovery options and successful retry clea
   results.runEffects();
   assert.equal(results.alerts().length, 0, 'do not carry download errors into another book');
 });
+
+
+test('download filenames preserve international reader names and safe Unicode boundaries', () => {
+  const code = '1A-2B-3C-4-5-6A-7B-8C-9A-10B-11';
+  for (const [name, slug] of [
+    ['Élodie', 'élodie'],
+    ['E\u0301lodie', 'élodie'],
+    ['王小明', '王小明'],
+    ['अनन्या', 'अनन्या'],
+    ['a'.repeat(39) + '𠮷王', 'a'.repeat(39) + '𠮷'],
+    ['Alex / Sam: *?<>|', 'alex-sam'],
+    ['🎲', ''],
+  ]) {
+    const link = { click() {} };
+    const results = mountResults({
+      query: new URLSearchParams({ code, name }).toString(),
+      document: { title: 'Hyper Reality', createElement: () => link,
+        body: { appendChild() {}, removeChild() {} } },
+      URL: { createObjectURL: () => 'blob:book', revokeObjectURL() {} },
+    });
+    results.runEffects();
+    results.click('Download .txt');
+    assert.equal(link.download, `hyper-reality-${slug ? `${slug}-` : ''}${code.toLowerCase()}.txt`, name);
+    assert.equal(results.alerts().length, 0);
+  }
+});
