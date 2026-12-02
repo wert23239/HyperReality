@@ -47,11 +47,14 @@ function getLastResultLink(saved: LastResult): { href: string; code: string; rea
 export default function LastResultHint() {
   const [lastResult, setLastResult] = useState<{ href: string; code: string; readerName: string; versionNumber: number | null; savedDateLabel: string } | null>(null);
 
+  const [clearFailed, setClearFailed] = useState(false);
+
   useEffect(() => {
     function refreshLastResult() {
       try {
         const raw = localStorage.getItem(LAST_RESULT_STORAGE_KEY);
         setLastResult(raw ? getLastResultLink(JSON.parse(raw)) : null);
+        setClearFailed(false);
       } catch {
         setLastResult(null);
       }
@@ -73,8 +76,14 @@ export default function LastResultHint() {
   function clearLastResult() {
     try {
       localStorage.removeItem(LAST_RESULT_STORAGE_KEY);
-    } catch {}
+    } catch {
+      // Keep the shortcut visible so a failed removal can be retried rather
+      // than claiming it is hidden while it will reappear after a refresh.
+      setClearFailed(true);
+      return;
+    }
 
+    setClearFailed(false);
     setLastResult(null);
   }
 
@@ -104,6 +113,11 @@ export default function LastResultHint() {
       >
         Hide
       </button>
+      {clearFailed && (
+        <span role="alert" className="mt-2 block text-red-400">
+          Could not hide this saved book. Check browser storage permissions, then try Hide again.
+        </span>
+      )}
     </p>
   );
 }
