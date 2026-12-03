@@ -37,6 +37,7 @@ function getResumeDetails(saved: SavedSurvey): { question: number; readerName: s
 export default function ResumeSurveyHint() {
   const router = useRouter();
   const [resumeDetails, setResumeDetails] = useState<{ question: number; readerName: string } | null>(null);
+  const [resetFailed, setResetFailed] = useState(false);
 
   useEffect(() => {
     try {
@@ -52,8 +53,13 @@ export default function ResumeSurveyHint() {
   function startOver() {
     try {
       sessionStorage.removeItem(STORAGE_KEY);
-    } catch {}
+    } catch {
+      // Navigating now would reload the saved answers, not start a fresh book.
+      setResetFailed(true);
+      return;
+    }
 
+    setResetFailed(false);
     setResumeDetails(null);
     router.push("/survey");
   }
@@ -79,6 +85,11 @@ export default function ResumeSurveyHint() {
       >
         Start over
       </button>
+      {resetFailed && (
+        <span role="alert" className="mt-2 block text-red-400">
+          Could not reset saved progress. Check browser storage permissions, then try Start over again, or resume your book.
+        </span>
+      )}
     </p>
   );
 }
