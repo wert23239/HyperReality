@@ -5,7 +5,8 @@ const vm = require('node:vm');
 const ts = require('typescript');
 
 // Exercise the real component with a deterministic clock and browser history.
-function mountSurvey(current = 1, reducedMotion = false, readerName = "") {
+function mountSurvey(current = 1, reducedMotion = false, readerName = "", storageBlocked = false) {
+  let savedValue;
   const document = { title: "Hyper Reality" };
   const headingFocusCalls = [];
   const slots = [];
@@ -62,7 +63,10 @@ function mountSurvey(current = 1, reducedMotion = false, readerName = "") {
     },
     sessionStorage: {
       getItem: () => JSON.stringify({ current, answers, readerName }),
-      setItem() {}, removeItem() {},
+      setItem(key, value) {
+        if (storageBlocked) throw new Error("Storage full");
+        savedValue = value;
+      }, removeItem() {},
     },
     window: {
       history,
@@ -112,6 +116,9 @@ function mountSurvey(current = 1, reducedMotion = false, readerName = "") {
       }
       findClear(tree).props.onClick();
     },
+    get tree() { return tree; },
+    get savedValue() { return savedValue; },
+    unblockStorage() { storageBlocked = false; },
     headingFocusCalls,
     get backCalls() { return backCalls; },
     history,
@@ -235,4 +242,41 @@ test('Clear name returns focus to the current survey question without scrolling 
     assert.deepEqual({ ...survey.slots[2] }, previousAnswers);
     assert.equal(survey.routes.length, 0);
   }
+});
+
+
+test('failed autosave warns without blocking answers, and retry saves the latest progress', () => {
+  const survey = mountSurvey(3, true, 'Alex', true);
+  function find(node, predicate) {
+    if (!node || typeof node !== 'object') return;
+    if (predicate(node)) return node;
+    return [node.props?.children].flat(Infinity).map(child => find(child, predicate)).find(Boolean);
+  }
+  const alert = () => find(survey.tree, node => node.props?.role === 'alert');
+  assert.ok(alert(), 'storage failures must not be silent');
+  survey.answer();
+  survey.render();
+  survey.runEffects();
+  survey.render();
+  assert.equal(survey.pushes[0].surveyQ, 4, 'keep the in-memory survey usable');
+  assert.ok(alert());
+  survey.unblockStorage();
+  find(survey.tree, node => node.props?.children === 'Retry saving').props.onClick();
+  survey.render();
+  assert.equal(alert(), undefined);
+  const saved = JSON.parse(survey.savedValue);
+  assert.equal(saved.current, 4);
+  assert.equal(saved.readerName, 'Alex');
+  assert.equal(saved.answers[3], 'A');
+});
+
+test('successful later autosave clears the storage warning automatically', () => {
+  const survey = mountSurvey(1, true, '', true);
+  survey.unblockStorage();
+  survey.answer();
+  survey.render();
+  survey.runEffects();
+  survey.render();
+  assert.ok(survey.savedValue);
+  assert.doesNotMatch(JSON.stringify(survey.tree), /Your progress could not be saved/);
 });

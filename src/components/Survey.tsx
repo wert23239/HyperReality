@@ -48,7 +48,10 @@ function loadSaved(): { current: number; answers: Record<number, string>; reader
 function save(current: number, answers: Record<number, string>, readerName = "", returnToResultsAfterEdit = false) {
   try {
     sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ current, answers, readerName, returnToResultsAfterEdit }));
-  } catch {}
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 // Storage can be blocked even when the in-memory survey is usable.
@@ -87,6 +90,8 @@ export default function Survey() {
   // A delayed answer must not navigate after browser Back or leaving the page.
   useEffect(() => cancelTransition, [cancelTransition]);
 
+  const [saveFailed, setSaveFailed] = useState(false);
+
   const q = surveyQuestions[current];
   const total = surveyQuestions.length;
   const allAnswersComplete = surveyQuestions.every((_, index) => ["A", "B", "C"].includes(answers[index]));
@@ -100,7 +105,9 @@ export default function Survey() {
   }, [current, total]);
 
   // Sync to sessionStorage on change
-  useEffect(() => { save(current, answers, readerName, returnToResultsAfterEdit); }, [current, answers, readerName, returnToResultsAfterEdit]);
+  useEffect(() => {
+    setSaveFailed(!save(current, answers, readerName, returnToResultsAfterEdit));
+  }, [current, answers, readerName, returnToResultsAfterEdit]);
 
   useEffect(() => {
     const mediaQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -269,6 +276,18 @@ export default function Survey() {
         <p className="text-xs text-gray-400 mt-2 text-right font-body" aria-live="polite">
           Question {current + 1} of {total}
         </p>
+        {saveFailed && (
+          <div role="alert" className="mt-3 text-center font-body text-xs text-red-500">
+            Your progress could not be saved. You can keep answering, but refreshing or leaving may lose your changes.{" "}
+            <button
+              type="button"
+              onClick={() => setSaveFailed(!save(current, answers, readerName, returnToResultsAfterEdit))}
+              className="underline underline-offset-4"
+            >
+              Retry saving
+            </button>
+          </div>
+        )}
         {readerName && (
           <p className="mt-3 text-center font-body text-xs text-gray-400">
             Prepared for <span className="text-gray-600">{readerName}</span>
