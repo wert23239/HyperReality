@@ -280,3 +280,45 @@ test('successful later autosave clears the storage warning automatically', () =>
   assert.ok(survey.savedValue);
   assert.doesNotMatch(JSON.stringify(survey.tree), /Your progress could not be saved/);
 });
+
+
+test('Save & exit persists the current draft before returning home', () => {
+  const survey = mountSurvey(3, true, 'Alex');
+  survey.answer();
+  survey.render();
+  const button = survey.tree.props.children.find(node => node?.props?.children === 'Save & exit');
+  assert.ok(button);
+  button.props.onClick();
+  const saved = JSON.parse(survey.savedValue);
+  assert.equal(saved.current, 4);
+  assert.equal(saved.readerName, 'Alex');
+  assert.equal(saved.answers[3], 'A');
+  assert.deepEqual(survey.routes, ['/']);
+});
+
+test('Save & exit keeps an unsaved draft open on failure and can be retried', () => {
+  const survey = mountSurvey(3, true, 'Alex', true);
+  const exit = () => survey.tree.props.children.find(node => node?.props?.children === 'Save & exit').props.onClick();
+  exit();
+  survey.render();
+  assert.equal(survey.routes.length, 0);
+  assert.equal(survey.slots[1], 3);
+  assert.equal(survey.slots[3], 'Alex');
+  assert.match(JSON.stringify(survey.tree), /Your progress could not be saved/);
+  survey.unblockStorage();
+  exit();
+  assert.deepEqual(survey.routes, ['/']);
+  assert.equal(JSON.parse(survey.savedValue).current, 3);
+});
+
+test('Save & exit cannot navigate away during a pending answer transition', () => {
+  const survey = mountSurvey(3);
+  survey.answer();
+  survey.render();
+  const button = survey.tree.props.children.find(node => node?.props?.children === 'Save & exit');
+  assert.equal(button.props.disabled, true);
+  button.props.onClick();
+  assert.equal(survey.routes.length, 0);
+  survey.flush();
+  assert.equal(survey.pushes[0].surveyQ, 4);
+});

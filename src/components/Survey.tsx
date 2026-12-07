@@ -203,6 +203,18 @@ export default function Survey() {
     setCurrent(0);
   }
 
+  function saveAndExit() {
+    if (animating) return;
+    // Save synchronously before leaving: a failed write must not discard the
+    // in-memory draft by navigating away from the only usable copy.
+    if (!save(current, answers, readerName, returnToResultsAfterEdit)) {
+      setSaveFailed(true);
+      return;
+    }
+    setSaveFailed(false);
+    router.push("/");
+  }
+
   function goToResults(nextAnswers = answers) {
     // Clear saved state and go to results
     clearSavedSurvey();
@@ -306,6 +318,15 @@ export default function Survey() {
           </p>
         )}
       </div>
+
+      <button
+        type="button"
+        onClick={saveAndExit}
+        disabled={animating}
+        className="mb-6 font-body text-sm text-gray-400 underline underline-offset-4 hover:text-gray-600 disabled:opacity-60 disabled:cursor-wait"
+      >
+        Save &amp; exit
+      </button>
 
       {/* Question */}
       <div
