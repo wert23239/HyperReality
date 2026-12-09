@@ -92,6 +92,18 @@ export default function Survey() {
 
   const [saveFailed, setSaveFailed] = useState(false);
 
+  // Warn before a refresh/tab close discards the only copy of an unsaved draft.
+  // Only subscribe while persistence is failing, keeping normal exits seamless.
+  useEffect(() => {
+    if (!saveFailed) return;
+    const warnBeforeLeaving = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warnBeforeLeaving);
+    return () => window.removeEventListener("beforeunload", warnBeforeLeaving);
+  }, [saveFailed]);
+
   const q = surveyQuestions[current];
   const total = surveyQuestions.length;
   const allAnswersComplete = surveyQuestions.every((_, index) => ["A", "B", "C"].includes(answers[index]));

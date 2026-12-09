@@ -131,8 +131,9 @@ function mountSurvey(current = 1, reducedMotion = false, readerName = "", storag
         fn();
       }
     },
+    beforeUnload: event => listeners.get('beforeunload')?.(event),
     get title() { return document.title; },
-    runEffects() { effects.splice(0).forEach(fn => fn()); },
+    runEffects(collectCleanup = false) { effects.splice(0).forEach(fn => { const cleanup = fn(); if (collectCleanup && cleanup) cleanups.push(cleanup); }); },
     pushes, routes, slots,
   };
 }
@@ -321,4 +322,27 @@ test('Save & exit cannot navigate away during a pending answer transition', () =
   assert.equal(survey.routes.length, 0);
   survey.flush();
   assert.equal(survey.pushes[0].surveyQ, 4);
+});
+
+
+test('failed autosave protects drafts from refresh/tab closure and cleans up on exit', () => {
+  const survey = mountSurvey(3, true, 'Alex', true);
+  survey.runEffects(true);
+  let prevented = false;
+  const event = { preventDefault() { prevented = true; }, returnValue: undefined };
+  survey.beforeUnload(event);
+  assert.equal(prevented, true);
+  assert.equal(event.returnValue, '', 'support browsers requiring legacy returnValue');
+  survey.unmount();
+  prevented = false;
+  survey.beforeUnload(event);
+  assert.equal(prevented, false);
+});
+
+test('persisted surveys do not interrupt ordinary browser exits', () => {
+  const survey = mountSurvey(3, true, 'Alex');
+  survey.runEffects();
+  let prevented = false;
+  survey.beforeUnload({ preventDefault() { prevented = true; } });
+  assert.equal(prevented, false);
 });
