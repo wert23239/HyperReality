@@ -553,6 +553,14 @@ function ResultsContent() {
               id="reader-name"
               value={nameInput}
               onChange={(event) => setNameInput(event.target.value)}
+              onKeyDown={(event) => {
+                // Confirming Japanese/Chinese/Korean input must not implicitly
+                // save an unfinished name. Safari may report composition as
+                // finished on this keydown, but still marks it with code 229.
+                if (event.key === "Enter" && (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229)) {
+                  event.preventDefault();
+                }
+              }}
               maxLength={MAX_READER_NAME_LENGTH}
               placeholder="Reader name"
               aria-describedby="reader-name-help reader-name-count"

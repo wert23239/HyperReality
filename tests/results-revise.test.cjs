@@ -110,6 +110,9 @@ function mountResults(options = {}) {
     changeName(value) {
       nodes(render()).find(node => node.props?.id === 'reader-name').props.onChange({ target: { value } });
     },
+    nameKeyDown(event) {
+      nodes(render()).find(node => node.props?.id === 'reader-name').props.onKeyDown(event);
+    },
     nameValue: () => nodes(render()).find(node => node.props?.id === 'reader-name').props.value,
     nameHelp: () => nodes(render()).find(node => node.props?.id === 'reader-name-help').props.children,
     saveName() {
@@ -418,4 +421,22 @@ test('download filenames preserve international reader names and safe Unicode bo
     assert.equal(link.download, `hyper-reality-${slug ? `${slug}-` : ''}${code.toLowerCase()}.txt`, name);
     assert.equal(results.alerts().length, 0);
   }
+});
+
+
+test('cover-name IME confirmation does not submit a partially composed name', () => {
+  const page = mountResults();
+  page.changeName('山田');
+  for (const nativeEvent of [{ isComposing: true, keyCode: 13 }, { isComposing: false, keyCode: 229 }]) {
+    let prevented = false;
+    page.nameKeyDown({ key: 'Enter', nativeEvent, preventDefault() { prevented = true; } });
+    assert.equal(prevented, true, 'composition Enter must not implicitly submit the form');
+    assert.equal(page.routes.length, 0);
+    assert.equal(page.nameValue(), '山田');
+  }
+  let prevented = false;
+  page.nameKeyDown({ key: 'Enter', nativeEvent: { isComposing: false, keyCode: 13 }, preventDefault() { prevented = true; } });
+  assert.equal(prevented, false, 'ordinary Enter retains native form submission');
+  page.saveName();
+  assert.equal(new URL(page.routes.at(-1), 'https://example.com').searchParams.get('name'), '山田');
 });
