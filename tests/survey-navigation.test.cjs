@@ -7,6 +7,7 @@ const ts = require('typescript');
 // Exercise the real component with a deterministic clock and browser history.
 function mountSurvey(current = 1, reducedMotion = false, readerName = "", storageBlocked = false) {
   let savedValue;
+  let confirmRestart = true;
   const document = { title: "Hyper Reality" };
   const headingFocusCalls = [];
   const slots = [];
@@ -70,6 +71,7 @@ function mountSurvey(current = 1, reducedMotion = false, readerName = "", storag
     },
     window: {
       history,
+      confirm: () => confirmRestart,
       matchMedia: () => ({ matches: reducedMotion, addEventListener() {}, removeEventListener() {} }),
       addEventListener: (name, fn) => listeners.set(name, fn),
       removeEventListener: name => listeners.delete(name),
@@ -115,6 +117,15 @@ function mountSurvey(current = 1, reducedMotion = false, readerName = "", storag
         return [node.props?.children].flat(Infinity).map(findClear).find(Boolean);
       }
       findClear(tree).props.onClick();
+    },
+    restart(confirmed = true) {
+      confirmRestart = confirmed;
+      function findRestart(node) {
+        if (!node || typeof node !== 'object') return;
+        if (node.type === 'button' && node.props.children === 'Start over') return node;
+        return [node.props?.children].flat(Infinity).map(findRestart).find(Boolean);
+      }
+      findRestart(tree).props.onClick();
     },
     get tree() { return tree; },
     get savedValue() { return savedValue; },
@@ -345,4 +356,32 @@ test('persisted surveys do not interrupt ordinary browser exits', () => {
   let prevented = false;
   survey.beforeUnload({ preventDefault() { prevented = true; } });
   assert.equal(prevented, false);
+});
+
+
+test('Start over returns focus when resetting answers on question one', () => {
+  for (const reducedMotion of [false, true]) {
+    const survey = mountSurvey(0, reducedMotion, 'Alex');
+    const previousFocusCount = survey.headingFocusCalls.length;
+    survey.restart();
+    survey.render();
+    assert.equal(survey.slots[1], 0);
+    assert.deepEqual(Object.keys(survey.slots[2]), []);
+    assert.equal(survey.slots[3], '');
+    assert.equal(survey.headingFocusCalls.length, previousFocusCount + 1);
+    assert.equal(survey.headingFocusCalls.at(-1).preventScroll, true);
+    assert.doesNotMatch(JSON.stringify(survey.tree), /Start over/);
+    assert.equal(survey.routes.length, 0);
+  }
+});
+
+test('canceling Start over preserves answers, personalization, and keyboard focus', () => {
+  const survey = mountSurvey(3, true, 'Alex');
+  const previousAnswers = { ...survey.slots[2] };
+  const previousFocusCount = survey.headingFocusCalls.length;
+  survey.restart(false);
+  assert.equal(survey.slots[1], 3);
+  assert.deepEqual({ ...survey.slots[2] }, previousAnswers);
+  assert.equal(survey.slots[3], 'Alex');
+  assert.equal(survey.headingFocusCalls.length, previousFocusCount);
 });

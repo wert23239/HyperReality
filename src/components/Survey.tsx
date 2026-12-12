@@ -213,6 +213,10 @@ export default function Survey() {
     setReaderName("");
     setReturnToResultsAfterEdit(false);
     setCurrent(0);
+    // On question one, current does not change, so the navigation focus effect
+    // will not run. Start over disappears when answers clear; avoid leaving
+    // keyboard focus on the document body after its button is removed.
+    if (current === 0) questionHeadingRef.current?.focus({ preventScroll: true });
   }
 
   function saveAndExit() {
