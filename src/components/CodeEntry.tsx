@@ -126,7 +126,9 @@ export default function CodeEntry({
           onKeyDown={(e) => {
             // Keep quick keyboard submission without losing multiline pastes or
             // interrupting Enter when it is used to confirm an IME composition.
-            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+            // Safari may clear isComposing on that final Enter; 229 still
+            // identifies the IME event and must not trigger navigation.
+            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229) {
               e.preventDefault();
               submit();
             }

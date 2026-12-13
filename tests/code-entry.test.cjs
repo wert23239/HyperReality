@@ -291,3 +291,29 @@ test('valid code submission navigates without moving focus back to the field', (
   assert.equal(entry.routes.length, 1);
   assert.equal(entry.focusCount(), 0);
 });
+
+
+test('Safari IME confirmation leaves code recovery drafts untouched until a normal Enter', () => {
+  for (const input of [code, 'Incomplete pasted result']) {
+    const entry = renderEntry(input);
+    const field = findElement(entry.form, node => node.type === 'textarea');
+    let prevented = false;
+    field.props.onKeyDown({
+      key: 'Enter', shiftKey: false,
+      nativeEvent: { isComposing: false, keyCode: 229 },
+      preventDefault() { prevented = true; },
+    });
+    assert.equal(prevented, false, 'allow the IME to finish committing text');
+    assert.deepEqual(entry.routes, [], 'do not navigate on composition confirmation');
+    assert.deepEqual(entry.updates, [], 'do not show premature validation errors');
+    assert.equal(entry.focusCount(), 0);
+    field.props.onKeyDown({
+      key: 'Enter', shiftKey: false,
+      nativeEvent: { isComposing: false, keyCode: 13 },
+      preventDefault() { prevented = true; },
+    });
+    assert.equal(prevented, true, 'ordinary Enter still submits');
+    if (input === code) assert.equal(entry.routes.length, 1);
+    else assert.ok(entry.updates.some(([index, value]) => index === 2 && value));
+  }
+});
