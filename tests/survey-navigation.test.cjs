@@ -385,3 +385,27 @@ test('canceling Start over preserves answers, personalization, and keyboard focu
   assert.equal(survey.slots[3], 'Alex');
   assert.equal(survey.headingFocusCalls.length, previousFocusCount);
 });
+
+
+test('Retry saving keeps focus on failure and returns it to the prompt on recovery', () => {
+  const survey = mountSurvey(3, true, 'Alex', true);
+  function findRetry(node) {
+    if (!node || typeof node !== 'object') return;
+    if (node.type === 'button' && node.props.children === 'Retry saving') return node;
+    return [node.props?.children].flat(Infinity).map(findRetry).find(Boolean);
+  }
+  const previousFocusCount = survey.headingFocusCalls.length;
+  findRetry(survey.tree).props.onClick();
+  survey.render();
+  assert.ok(findRetry(survey.tree), 'a failed retry stays available');
+  assert.equal(survey.headingFocusCalls.length, previousFocusCount);
+  survey.unblockStorage();
+  findRetry(survey.tree).props.onClick();
+  survey.render();
+  assert.equal(findRetry(survey.tree), undefined, 'successful saving removes the retry control');
+  assert.equal(survey.headingFocusCalls.length, previousFocusCount + 1);
+  assert.equal(survey.headingFocusCalls.at(-1).preventScroll, true);
+  assert.equal(JSON.parse(survey.savedValue).current, 3);
+  assert.equal(JSON.parse(survey.savedValue).readerName, 'Alex');
+  assert.equal(survey.routes.length, 0);
+});

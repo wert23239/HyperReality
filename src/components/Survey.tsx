@@ -309,7 +309,13 @@ export default function Survey() {
             Your progress could not be saved. You can keep answering, but refreshing or leaving may lose your changes.{" "}
             <button
               type="button"
-              onClick={() => setSaveFailed(!save(current, answers, readerName, returnToResultsAfterEdit))}
+              onClick={() => {
+                const saved = save(current, answers, readerName, returnToResultsAfterEdit);
+                setSaveFailed(!saved);
+                // Successful retries remove this focused button. Return to the
+                // active prompt instead of stranding focus on the page body.
+                if (saved) questionHeadingRef.current?.focus({ preventScroll: true });
+              }}
               className="underline underline-offset-4"
             >
               Retry saving
