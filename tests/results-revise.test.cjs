@@ -250,6 +250,46 @@ test('cover-name drafts announce that sharing and downloads still use the saved 
   assert.match(results.nameHelp(), /^Name removed/);
 });
 
+test('older cover-name timers cannot erase newer save or removal feedback', () => {
+  for (const clear of [false, true]) {
+    const timers = [];
+    const results = mountResults({ setTimeout: callback => timers.push(callback) });
+    results.runEffects();
+    results.changeName('Alex');
+    results.saveName();
+    results.navigate(results.routes.at(-1));
+    results.runEffects();
+
+    if (clear) results.click('Clear');
+    else {
+      results.changeName('Sam');
+      results.saveName();
+    }
+    const expected = clear ? /^Name removed/ : /^Name saved/;
+    assert.match(results.nameHelp(), expected);
+    timers[0]();
+    assert.match(results.nameHelp(), expected, 'the previous action must not shorten this confirmation');
+    timers[1]();
+    assert.doesNotMatch(results.nameHelp(), /Name saved|Name removed/, 'the newest confirmation still expires');
+  }
+});
+
+test('a previous book timer cannot erase the next book cover-name confirmation', () => {
+  const timers = [];
+  const results = mountResults({ setTimeout: callback => timers.push(callback) });
+  results.runEffects();
+  results.changeName('Alex');
+  results.saveName();
+  results.navigate('/results?code=1B-2B-3C-4-5-6A-7B-8C-9A-10B-11');
+  results.runEffects();
+  results.changeName('Sam');
+  results.saveName();
+  timers[0]();
+  assert.match(results.nameHelp(), /^Name saved/);
+  timers[1]();
+  assert.doesNotMatch(results.nameHelp(), /Name saved/);
+});
+
 
 test('opening another book discards the previous book cover-name draft and feedback', () => {
   const results = mountResults();

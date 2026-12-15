@@ -41,6 +41,7 @@ function ResultsContent() {
   const readerNameInputRef = useRef<HTMLInputElement>(null);
   const chapterListRef = useRef<HTMLElement>(null);
   const [nameStatus, setNameStatus] = useState<"idle" | "saved" | "removed">("idle");
+  const nameFeedbackTokenRef = useRef({});
   const [reviseFailed, setReviseFailed] = useState(false);
   const [siteOrigin, setSiteOrigin] = useState("");
   const [downloadFailed, setDownloadFailed] = useState(false);
@@ -182,7 +183,9 @@ function ResultsContent() {
   }, [code, readerNameParam]);
 
   useEffect(() => {
+    nameFeedbackTokenRef.current = {};
     setNameStatus("idle");
+    return () => { nameFeedbackTokenRef.current = {}; };
   }, [code]);
 
   useEffect(() => {
@@ -247,12 +250,22 @@ function ResultsContent() {
     return `${window.location.origin}/results?${params.toString()}`;
   }
 
+  function showNameFeedback(status: "saved" | "removed") {
+    // Give each confirmation its full display time. An older save/removal
+    // timer must not clear feedback for a newer action or a different book.
+    const token = {};
+    nameFeedbackTokenRef.current = token;
+    setNameStatus(status);
+    window.setTimeout(() => {
+      if (nameFeedbackTokenRef.current === token) setNameStatus("idle");
+    }, STATUS_RESET_DELAY);
+  }
+
   function saveReaderName() {
     const normalizedReaderName = cleanReaderName(nameInput);
     setReaderName(normalizedReaderName);
     setNameInput(normalizedReaderName);
-    setNameStatus(normalizedReaderName ? "saved" : "removed");
-    window.setTimeout(() => setNameStatus("idle"), STATUS_RESET_DELAY);
+    showNameFeedback(normalizedReaderName ? "saved" : "removed");
 
     const params = new URLSearchParams({ code });
     if (normalizedReaderName) {
@@ -266,8 +279,7 @@ function ResultsContent() {
     readerNameInputRef.current?.focus({ preventScroll: true });
     setNameInput("");
     setReaderName("");
-    setNameStatus("removed");
-    window.setTimeout(() => setNameStatus("idle"), STATUS_RESET_DELAY);
+    showNameFeedback("removed");
     router.replace(`/results?${new URLSearchParams({ code }).toString()}`, { scroll: false });
   }
 
