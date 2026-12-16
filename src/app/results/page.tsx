@@ -36,6 +36,8 @@ function ResultsContent() {
   const [copyCodeStatus, setCopyCodeStatus] = useState<"idle" | "copied" | "failed">("idle");
   const [shareStatus, setShareStatus] = useState<"idle" | "shared" | "copied" | "failed">("idle");
   const [sharing, setSharing] = useState(false);
+  const [copying, setCopying] = useState<"chapters" | "link" | "code" | null>(null);
+  const copyPendingRef = useRef(false);
   const [readerName, setReaderName] = useState("");
   const [nameInput, setNameInput] = useState("");
   const readerNameInputRef = useRef<HTMLInputElement>(null);
@@ -283,31 +285,37 @@ function ResultsContent() {
     router.replace(`/results?${new URLSearchParams({ code }).toString()}`, { scroll: false });
   }
 
-  async function copyChapterList() {
+  async function copyResult(
+    action: "chapters" | "link" | "code",
+    text: string,
+    setStatus: (status: "idle" | "copied" | "failed") => void,
+  ) {
+    // Guard synchronously: rapid clicks can arrive before disabled controls render.
+    // Different copy buttons also share the same clipboard and must not race.
+    if (copyPendingRef.current) return;
+    copyPendingRef.current = true;
+    setCopying(action);
     try {
-      await copyTextToClipboard(getChapterListText());
-      showFeedback(setCopyStatus, "copied");
+      await copyTextToClipboard(text);
+      showFeedback(setStatus, "copied");
     } catch {
-      showFeedback(setCopyStatus, "failed");
+      showFeedback(setStatus, "failed");
+    } finally {
+      copyPendingRef.current = false;
+      setCopying(null);
     }
   }
 
-  async function copyResultsLink() {
-    try {
-      await copyTextToClipboard(getResultsLink());
-      showFeedback(setCopyLinkStatus, "copied");
-    } catch {
-      showFeedback(setCopyLinkStatus, "failed");
-    }
+  function copyChapterList() {
+    return copyResult("chapters", getChapterListText(), setCopyStatus);
   }
 
-  async function copyBookCode() {
-    try {
-      await copyTextToClipboard(code);
-      showFeedback(setCopyCodeStatus, "copied");
-    } catch {
-      showFeedback(setCopyCodeStatus, "failed");
-    }
+  function copyResultsLink() {
+    return copyResult("link", getResultsLink(), setCopyLinkStatus);
+  }
+
+  function copyBookCode() {
+    return copyResult("code", code, setCopyCodeStatus);
   }
 
   async function shareResults() {
@@ -464,18 +472,22 @@ function ResultsContent() {
             <button
               type="button"
               onClick={copyChapterList}
-              className="font-body text-sm text-gray-400 underline underline-offset-4 hover:text-gray-600 transition-colors"
+              disabled={copying !== null}
+              aria-busy={copying === "chapters"}
+              className="font-body text-sm text-gray-400 underline underline-offset-4 hover:text-gray-600 transition-colors disabled:cursor-wait disabled:opacity-60"
               aria-live="polite"
             >
-              {copyStatus === "copied" ? "Copied chapter list" : "Copy chapter list"}
+              {copying === "chapters" ? "Copying…" : copyStatus === "copied" ? "Copied chapter list" : "Copy chapter list"}
             </button>
             <button
               type="button"
               onClick={copyResultsLink}
-              className="font-body text-sm text-gray-400 underline underline-offset-4 hover:text-gray-600 transition-colors"
+              disabled={copying !== null}
+              aria-busy={copying === "link"}
+              className="font-body text-sm text-gray-400 underline underline-offset-4 hover:text-gray-600 transition-colors disabled:cursor-wait disabled:opacity-60"
               aria-live="polite"
             >
-              {copyLinkStatus === "copied" ? "Copied results link" : "Copy results link"}
+              {copying === "link" ? "Copying…" : copyLinkStatus === "copied" ? "Copied results link" : "Copy results link"}
             </button>
             <button
               type="button"
@@ -496,10 +508,12 @@ function ResultsContent() {
             <button
               type="button"
               onClick={copyBookCode}
-              className="font-body text-sm text-gray-400 underline underline-offset-4 hover:text-gray-600 transition-colors"
+              disabled={copying !== null}
+              aria-busy={copying === "code"}
+              className="font-body text-sm text-gray-400 underline underline-offset-4 hover:text-gray-600 transition-colors disabled:cursor-wait disabled:opacity-60"
               aria-live="polite"
             >
-              {copyCodeStatus === "copied" ? "Copied book code" : "Copy book code"}
+              {copying === "code" ? "Copying…" : copyCodeStatus === "copied" ? "Copied book code" : "Copy book code"}
             </button>
             <button
               type="button"

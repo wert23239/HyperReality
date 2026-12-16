@@ -480,3 +480,34 @@ test('cover-name IME confirmation does not submit a partially composed name', ()
   page.saveName();
   assert.equal(new URL(page.routes.at(-1), 'https://example.com').searchParams.get('name'), '山田');
 });
+
+for (const label of ['Copy chapter list', 'Copy results link', 'Copy book code']) {
+  test(`${label} blocks overlapping clipboard requests and permits retry after failure`, async () => {
+    const pending = [];
+    const results = mountResults({ copy: () => new Promise((resolve, reject) => pending.push({ resolve, reject })) });
+    results.runEffects();
+    const button = results.button(label);
+    const first = button.props.onClick();
+    const duplicate = button.props.onClick(); // A second click can arrive before React renders.
+    assert.equal(pending.length, 1, 'one pending clipboard write at a time');
+    assert.equal(results.button('Copying…').props['aria-busy'], true);
+    for (const other of ['Copy chapter list', 'Copy results link', 'Copy book code']) {
+      const control = results.button(other);
+      if (control) {
+        assert.equal(control.props.disabled, true);
+        await control.props.onClick();
+      }
+    }
+    assert.equal(pending.length, 1, 'other copy actions must not race the clipboard write');
+    pending[0].reject(new Error('permission denied'));
+    await first;
+    await duplicate;
+    assert.equal(results.button(label).props.disabled, false, 'restore controls on rejection');
+    assert.equal(results.alerts().length, 1);
+    const retry = results.click(label);
+    pending[1].resolve();
+    await retry;
+    assert.equal(results.button('Copying…'), undefined);
+    assert.equal(results.alerts().length, 0, 'successful retry clears failure feedback');
+  });
+}
