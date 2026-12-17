@@ -128,9 +128,35 @@ function mountResults(options = {}) {
       query = next.search.slice(1);
     },
     chapterList: () => nodes(render()).find(node => node.props?.['aria-label'] === 'Book chapters'),
+    printedRecap: () => nodes(render()).find(node => node.props?.['aria-label'] === 'Printed answer recap'),
     routes, writes, removals, focusCalls, chapterFocusCalls,
   };
 }
+
+test('printed recap includes every decoded answer without disclosure or editing controls', () => {
+  const results = mountResults();
+  function nodes(node) {
+    if (!node || typeof node !== 'object') return [];
+    return [node, ...[node.props?.children].flat(Infinity).flatMap(nodes)];
+  }
+  const recap = results.printedRecap();
+  assert.match(recap.props.className, /hidden print:block/);
+  const entries = nodes(recap).filter(node => node.type === 'li');
+  assert.equal(entries.length, 8);
+  assert.deepEqual(entries.map(entry => entry.props.children[1].props.children[0]),
+    ['A', 'B', 'C', 'A', 'B', 'C', 'A', 'B']);
+  for (const entry of entries) {
+    assert.ok(entry.props.children[0].props.children[2], 'include the question text');
+    assert.ok(entry.props.children[1].props.children[2], 'include the answer text');
+    assert.match(entry.props.className, /break-inside-avoid/);
+  }
+  assert.equal(nodes(recap).some(node => ['details', 'button'].includes(node.type)), false);
+
+  results.navigate('/results?code=1C-2C-3C-4-5-6C-7C-8C-9C-10C-11');
+  const updated = nodes(results.printedRecap()).filter(node => node.type === 'li');
+  assert.ok(updated.every(entry => entry.props.children[1].props.children[0] === 'C'),
+    'printing after book navigation uses the current answers');
+});
 
 test('failed revisions stay on the book and announce an actionable error; retry preserves answers', () => {
   for (const [label, index, current, focused] of [

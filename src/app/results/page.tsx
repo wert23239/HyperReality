@@ -679,6 +679,22 @@ function ResultsContent() {
           ))}
         </section>
 
+        {/* Closed disclosure content is not reliably printed by browsers. Keep
+            a separate, non-interactive recap for printed/PDF fulfillment. */}
+        {answerRecap.length > 0 && (
+          <section aria-label="Printed answer recap" className="hidden print:block space-y-3">
+            <h2 className="font-hand text-2xl text-gray-900">Your answers</h2>
+            <ol className="space-y-3">
+              {answerRecap.map((item, index) => (
+                <li key={item.question} className="break-inside-avoid font-body text-sm text-gray-700">
+                  <p>{index + 1}. {item.question}</p>
+                  <p className="mt-1">{item.label}) {item.answer}</p>
+                </li>
+              ))}
+            </ol>
+          </section>
+        )}
+
         {!reducedMotion && revealed < chapters.length && (
           <div className="no-print text-center">
             <button
