@@ -537,3 +537,47 @@ for (const label of ['Copy chapter list', 'Copy results link', 'Copy book code']
     assert.equal(results.alerts().length, 0, 'successful retry clears failure feedback');
   });
 }
+
+
+test('share fallback and direct copy actions share one synchronous clipboard lock', async () => {
+  const pending = [];
+  const results = mountResults({ copy: () => new Promise(resolve => pending.push(resolve)) });
+  const share = results.button('Share results').props.onClick;
+  const copy = results.button('Copy results link').props.onClick;
+  const first = share();
+  const duplicate = share(); // Same render, before disabled state can update.
+  const competing = copy();
+  assert.equal(pending.length, 1);
+  assert.equal(results.button('Copy results link').props.disabled, true);
+  pending[0]();
+  await Promise.all([first, duplicate, competing]);
+
+  const next = copy();
+  assert.equal(results.button('Copied share link').props.disabled, true);
+  await share();
+  assert.equal(pending.length, 2, 'sharing cannot start during a direct copy');
+  pending[1]();
+  await next;
+  assert.equal(results.button('Copied share link').props.disabled, false);
+});
+
+test('native share holds the shared lock until completion or cancellation', async () => {
+  let finish;
+  let shareCalls = 0;
+  let copyCalls = 0;
+  const results = mountResults({
+    navigator: { share: () => { shareCalls++; return new Promise((resolve, reject) => { finish = reject; }); } },
+    copy: async () => { copyCalls++; },
+  });
+  const share = results.button('Share results').props.onClick;
+  const copy = results.button('Copy book code').props.onClick;
+  const first = share();
+  await share();
+  await copy();
+  assert.equal(shareCalls, 1);
+  assert.equal(copyCalls, 0);
+  finish(new DOMException('Cancelled', 'AbortError'));
+  await first;
+  await copy();
+  assert.equal(copyCalls, 1, 'cancellation releases the lock');
+});

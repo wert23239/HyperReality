@@ -37,7 +37,7 @@ function ResultsContent() {
   const [shareStatus, setShareStatus] = useState<"idle" | "shared" | "copied" | "failed">("idle");
   const [sharing, setSharing] = useState(false);
   const [copying, setCopying] = useState<"chapters" | "link" | "code" | null>(null);
-  const copyPendingRef = useRef(false);
+  const shareOrCopyPendingRef = useRef(false);
   const [readerName, setReaderName] = useState("");
   const [nameInput, setNameInput] = useState("");
   const readerNameInputRef = useRef<HTMLInputElement>(null);
@@ -291,9 +291,9 @@ function ResultsContent() {
     setStatus: (status: "idle" | "copied" | "failed") => void,
   ) {
     // Guard synchronously: rapid clicks can arrive before disabled controls render.
-    // Different copy buttons also share the same clipboard and must not race.
-    if (copyPendingRef.current) return;
-    copyPendingRef.current = true;
+    // Copy buttons and the share fallback use the same clipboard and must not race.
+    if (shareOrCopyPendingRef.current) return;
+    shareOrCopyPendingRef.current = true;
     setCopying(action);
     try {
       await copyTextToClipboard(text);
@@ -301,7 +301,7 @@ function ResultsContent() {
     } catch {
       showFeedback(setStatus, "failed");
     } finally {
-      copyPendingRef.current = false;
+      shareOrCopyPendingRef.current = false;
       setCopying(null);
     }
   }
@@ -319,7 +319,8 @@ function ResultsContent() {
   }
 
   async function shareResults() {
-    if (sharing) return;
+    if (shareOrCopyPendingRef.current) return;
+    shareOrCopyPendingRef.current = true;
     setSharing(true);
     try {
       const url = getResultsLink();
@@ -349,6 +350,7 @@ function ResultsContent() {
         showFeedback(setShareStatus, "failed");
       }
     } finally {
+      shareOrCopyPendingRef.current = false;
       setSharing(false);
     }
   }
@@ -472,7 +474,7 @@ function ResultsContent() {
             <button
               type="button"
               onClick={copyChapterList}
-              disabled={copying !== null}
+              disabled={copying !== null || sharing}
               aria-busy={copying === "chapters"}
               className="font-body text-sm text-gray-400 underline underline-offset-4 hover:text-gray-600 transition-colors disabled:cursor-wait disabled:opacity-60"
               aria-live="polite"
@@ -482,7 +484,7 @@ function ResultsContent() {
             <button
               type="button"
               onClick={copyResultsLink}
-              disabled={copying !== null}
+              disabled={copying !== null || sharing}
               aria-busy={copying === "link"}
               className="font-body text-sm text-gray-400 underline underline-offset-4 hover:text-gray-600 transition-colors disabled:cursor-wait disabled:opacity-60"
               aria-live="polite"
@@ -492,7 +494,7 @@ function ResultsContent() {
             <button
               type="button"
               onClick={shareResults}
-              disabled={sharing}
+              disabled={sharing || copying !== null}
               aria-busy={sharing}
               className="font-body text-sm text-gray-400 underline underline-offset-4 hover:text-gray-600 transition-colors"
               aria-live="polite"
@@ -508,7 +510,7 @@ function ResultsContent() {
             <button
               type="button"
               onClick={copyBookCode}
-              disabled={copying !== null}
+              disabled={copying !== null || sharing}
               aria-busy={copying === "code"}
               className="font-body text-sm text-gray-400 underline underline-offset-4 hover:text-gray-600 transition-colors disabled:cursor-wait disabled:opacity-60"
               aria-live="polite"
